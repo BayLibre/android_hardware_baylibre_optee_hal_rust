@@ -2,8 +2,8 @@
 
 ## Overview
 
-This HAL implements the Android KeyMint v4 services with Google's Rust KeyMint
-HAL library, `kmr-hal` (`system/keymint/hal`, `libkmr_hal_v4`), for the KeyMint
+This HAL implements the Android KeyMint v5 services with Google's Rust KeyMint
+HAL library, `kmr-hal` (`system/keymint/hal`, `libkmr_hal`), for the KeyMint
 Rust TA running in OP-TEE (`dba51a17-0563-11e7-93b1-6fa7b0071a51.ta`, sources
 in `vendor/baylibre/optee_ta_rust/security_ta/keymint`).
 
@@ -24,7 +24,7 @@ IKeyMintDevice, IRemotelyProvisionedComponent,
 ISecureClock, ISharedSecret (Binder AIDL)
     ↓
 android.hardware.security.keymint-service.optee.rust (this HAL)
-    - Uses libkmr_hal_v4
+    - Uses libkmr_hal
     - Talks to the TA through libtee_optee_channel / libteec
     ↓
 /dev/tee0 → SMC
@@ -50,7 +50,7 @@ KeyMint Rust TA (dba51a17-0563-11e7-93b1-6fa7b0071a51.ta)
 The HAL registers the four KeyMint services (`kmr_hal::ALL_HALS`), as
 `default`:
 
-1. **IKeyMintDevice** (v4): key generation, import, encryption, signing,
+1. **IKeyMintDevice** (v5): key generation, import, encryption, signing,
    attestation
 2. **IRemotelyProvisionedComponent** (v3): remote key provisioning
 3. **ISecureClock**: secure timestamps
@@ -65,13 +65,14 @@ described in `vendor/baylibre/optee_ta_rust/optee_channel/README.md`.
 
 Requests are limited to 4000 bytes (`SerializedChannel::MAX_SIZE`, as in the
 Trusty HAL), below the TA limit of 4096 bytes (`KEYMINT_MAX_BUFFER_LENGTH`).
+The 4627-byte ML-DSA-87 signature is returned across multiple reads.
 
 ## Startup Sequence
 
-Before registering the binder services, the HAL sends `SetHalInfo` and
-`SetHalVersion` (`kmr_hal::send_hal_info()`): the OS version and patch level and
-the vendor patch level, from the system properties, and the KeyMint AIDL
-version (4).
+Before registering the Binder services, the HAL calls
+`kmr_hal::send_hal_info()`. It sends the OS version and the OS and vendor
+patch levels with `SetHalInfo`, then selects KeyMint v5 with
+`SetHalVersion(500)`.
 
 The HAL does not send the attestation IDs: the TA reads them from its secure
 storage.
@@ -128,8 +129,8 @@ See the TA `README.md` for the TA build details.
 
 The HAL uses:
 - **TA UUID**: `dba51a17-0563-11e7-93b1-6fa7b0071a51`
-- **KeyMint AIDL version 4** (`libkmr_hal_v4`), with
-  `android.hardware.hardware_keystore_V4.xml`
+- **KeyMint AIDL version 5** (`libkmr_hal`), with
+  `android.hardware.hardware_keystore_V5.xml`
 - **Init class**: `early_hal`, running as `system`. Like the Trusty service, it
   is `oneshot`: if it crashes, the device must be restarted.
 
@@ -143,7 +144,7 @@ VTS: `VtsAidlKeyMintTargetTest`, `VtsAidlSecureClockTargetTest`,
 
 ## Dependencies
 
-- `libkmr_hal_v4`, `libkmr_wire`: Google KeyMint HAL library and wire format,
+- `libkmr_hal`, `libkmr_wire`: Google KeyMint HAL library and wire format,
   with the KeyMint, RKP, SecureClock and SharedSecret AIDL interfaces
 - `libtee_optee_channel` (`vendor/baylibre/optee_ta_rust/optee_channel`) / `libteec`
   (`vendor/optee/optee_client`): OP-TEE Client API
