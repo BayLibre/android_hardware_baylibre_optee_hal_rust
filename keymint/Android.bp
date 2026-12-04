@@ -25,7 +25,7 @@ rust_binary {
     rustlibs: [
         "libandroid_logger",
         "libbinder_rs",
-        "libkmr_hal_v4",
+        "libkmr_hal",
         "libkmr_wire",
         "liblog_rust",
         "librustutils",
@@ -35,5 +35,5 @@ rust_binary {
     prefer_rlib: true,
     init_rc: ["android.hardware.security.keymint-service.optee.rust.rc"],
     vintf_fragments: ["android.hardware.security.keymint-service.optee.rust.xml"],
-    required: ["android.hardware.hardware_keystore_V4.xml"],
+    required: ["android.hardware.hardware_keystore_V5.xml"],
 }
