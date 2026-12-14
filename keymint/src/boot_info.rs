@@ -1,4 +1,5 @@
 //
+// Copyright (C) 2026 BayLibre
 // Copyright (C) 2023 The Android Open Source Project
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -14,10 +15,38 @@
 // limitations under the License.
 
 //! KeyMint helper functions that are only suitable for non-secure environments
-//! such as Cuttlefish.
+//!
+//! Boot info from the Android properties, sent to the TA, which takes it only
+//! if it has none from the bootloader.
 
 use kmr_hal::env::get_property;
-use log::error;
+use kmr_hal::SerializedChannel;
+use kmr_wire::keymint::ErrorCode;
+use log::{debug, error, info};
+
+/// Send the boot info from the properties to the TA.
+pub fn send_boot_info<T: SerializedChannel>(channel: &mut T) {
+    let boot_info = get_boot_info();
+    debug!("Boot info: {boot_info:?}");
+    let Err(e) = kmr_hal::send_boot_info(channel, boot_info) else {
+        error!(
+            "INSECURE: the TA took the Root of Trust from the Android properties, \
+             not from the bootloader"
+        );
+        return;
+    };
+    // The KeyMint error code, 0 for a transport error.
+    match e.service_specific_error() {
+        c if c == ErrorCode::Unimplemented as i32 => {
+            info!("The TA gets the boot info from the secure world")
+        }
+        c if c == ErrorCode::RootOfTrustAlreadySet as i32 => {
+            info!("The TA already has other boot info")
+        }
+        c if c == ErrorCode::EarlyBootEnded as i32 => info!("Early boot ended, boot info not sent"),
+        _ => error!("Failed to send the boot info: {e:?}"),
+    }
+}
 
 /// Get boot information based on system properties.
 ///
