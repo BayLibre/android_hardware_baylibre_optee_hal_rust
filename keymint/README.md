@@ -39,6 +39,7 @@ KeyMint Rust TA (dba51a17-0563-11e7-93b1-6fa7b0071a51.ta)
 | Path | Description |
 |------|-------------|
 | `keymint/src/keymint_hal_main.rs` | HAL service |
+| `keymint/src/boot_info.rs` | Boot info from the properties, sent to the TA at startup |
 | `keymint/Android.bp` | `android.hardware.security.keymint-service.optee.rust` |
 | `keymint/provisioning/src/main.rs` | Tool that provisions the attestation IDs in the TA, once per device |
 | `keymint/provisioning/Android.bp` | `keymint-optee-provision-ids` |
@@ -69,10 +70,25 @@ The 4627-byte ML-DSA-87 signature is returned across multiple reads.
 
 ## Startup Sequence
 
-Before registering the Binder services, the HAL calls
-`kmr_hal::send_hal_info()`. It sends the OS version and the OS and vendor
-patch levels with `SetHalInfo`, then selects KeyMint v5 with
-`SetHalVersion(500)`.
+Before registering the Binder services, the HAL:
+
+1. On userdebug and eng builds, or on a user build of a device that sets
+   `optee_keymint.boot_info_from_properties` to `true` (see below), sends
+   `SetBootInfo`: the Root of Trust and the boot patch level, from the
+   system properties (`ro.boot.vbmeta.*`, `ro.boot.verifiedbootstate`,
+   `ro.vendor.boot_security_patch`). The TA decides whether to take it (see
+   the TA `README.md`). A device sets the variable from its makefiles, as a
+   string, since the TA `Android.mk` reads it too:
+   - `$(call soong_config_set,optee_keymint,boot_info_from_properties,true)`:
+     send it on user builds too, for a platform whose bootloader does not set
+     the boot info PTA;
+   - `$(call soong_config_set,optee_keymint,boot_info_from_properties,false)`:
+     the HAL still sends it on userdebug and eng builds, and the TA rejects
+     it, to test the boot info PTA.
+   See Limitations.
+2. Calls `kmr_hal::send_hal_info()`. It sends the OS version and the OS and
+   vendor patch levels with `SetHalInfo`, then selects KeyMint v5 with
+   `SetHalVersion(500)`.
 
 The HAL does not send the attestation IDs: the TA reads them from its secure
 storage.
@@ -149,17 +165,20 @@ VTS: `VtsAidlKeyMintTargetTest`, `VtsAidlSecureClockTargetTest`,
 - `libtee_optee_channel` (`vendor/baylibre/optee_ta_rust/optee_channel`) / `libteec`
   (`vendor/optee/optee_client`): OP-TEE Client API
 - `librustutils`: system properties
+- `libhex`: vbmeta digests of the boot info (userdebug and eng builds, or
+  opt-in)
 - Android Binder libraries
 
 ## Limitations
 
-1. **Boot info**: the HAL does not send the Root of Trust and the boot patch
-   level. The KeyMint TA expects them from the bootloader through a channel
-   that Android cannot subvert ("Bootloader" checklist of
-   `system/keymint/README.md`), which this device does not provide yet. Until
-   then, kmr-ta fails every key operation with `HARDWARE_NOT_YET_AVAILABLE`.
-   vold then cannot create or unwrap the metadata encryption key, so `/data`
-   is not mounted and the device does not boot.
+1. **Boot info**: the KeyMint TA expects the bootloader to set the Root of
+   Trust and the boot patch level, which Android cannot do. On a platform
+   whose bootloader does not set it, the TA can take the boot info that the
+   HAL sends from properties that Android can change. The HAL then logs
+   `INSECURE: the TA took the Root of Trust from the Android properties`.
+   On a user build, the HAL does not send it and the TA does not take it, so
+   the TA has no Root of Trust unless the bootloader sets it, or the device
+   sets `optee_keymint.boot_info_from_properties` to `true`.
 2. **Attestation IDs**: provisioning is not restricted to the factory: any
    process with access to `/dev/tee0` can provision a device that has no IDs
    yet. See the TA `README.md` for the storage limitations.
