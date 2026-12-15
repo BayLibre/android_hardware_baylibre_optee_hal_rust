@@ -30,7 +30,22 @@ rust_binary {
         "liblog_rust",
         "librustutils",
         "libtee_optee_channel",
-    ],
+    ] + select((
+        product_variable("debuggable"),
+        soong_config_variable("optee_keymint", "boot_info_from_properties"),
+    ), {
+        (true, default): ["libhex"],
+        (default, "true"): ["libhex"],
+        (default, default): [],
+    }),
+    features: select((
+        product_variable("debuggable"),
+        soong_config_variable("optee_keymint", "boot_info_from_properties"),
+    ), {
+        (true, default): ["boot_info_from_properties"],
+        (default, "true"): ["boot_info_from_properties"],
+        (default, default): [],
+    }),
     shared_libs: ["libteec"],
     prefer_rlib: true,
     init_rc: ["android.hardware.security.keymint-service.optee.rust.rc"],

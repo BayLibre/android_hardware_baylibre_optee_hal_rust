@@ -15,6 +15,10 @@
 // limitations under the License.
 
 //! This module implements the HAL service for KeyMint (Rust) with OP-TEE.
+
+#[cfg(feature = "boot_info_from_properties")]
+mod boot_info;
+
 use kmr_hal::{
     register_binder_services, send_hal_info, HalServiceError, SerializedChannel, ALL_HALS,
 };
@@ -94,6 +98,10 @@ fn inner_main() -> Result<(), HalServiceError> {
         ))
     })?;
     let optee_channel = Arc::new(Mutex::new(OpteeChannel(connection)));
+
+    // Send the boot info from the properties, see boot_info.rs.
+    #[cfg(feature = "boot_info_from_properties")]
+    boot_info::send_boot_info(optee_channel.lock().unwrap().deref_mut());
 
     // Send the HAL service information to the TA, before registering the
     // services, so that no key is created or used without it.
